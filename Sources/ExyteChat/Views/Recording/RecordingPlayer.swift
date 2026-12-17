@@ -39,19 +39,31 @@ final actor RecordingPlayer: ObservableObject {
 
     private var internalPlaying = false {
         didSet {
+            let playing = internalPlaying
+            let owner = audioRouteOwner
             Task { @MainActor in
-                self.playing = await internalPlaying
+                self.playing = playing
+                if playing {
+                    RecordingAudioRouteController.shared.begin(owner: owner)
+                } else {
+                    RecordingAudioRouteController.shared.end(owner: owner)
+                }
             }
         }
     }
 
-    private let audioSession = AVAudioSession()
+    private nonisolated let audioRouteOwner = UUID()
+    private let audioSession = AVAudioSession.sharedInstance()
     private var player: AVPlayer?
     private var timeObserver: Any?
 
-    init() {
-        try? audioSession.setCategory(.playback)
-        try? audioSession.overrideOutputAudioPort(.speaker)
+    init() {}
+
+    deinit {
+        let owner = audioRouteOwner
+        Task { @MainActor in
+            RecordingAudioRouteController.shared.end(owner: owner)
+        }
     }
 
     func play(_ recording: Recording) {
